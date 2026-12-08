@@ -1,8 +1,5 @@
-/* ============ Publications: live from OpenAlex, with a built-in fallback ============
-   Every visit asks OpenAlex (free scholarly database) for all papers linked to the ORCID below.
-   New papers appear automatically once OpenAlex indexes them.
-   FALLBACK is used if OpenAlex can't be reached, and supplies papers under review.
-   To add an under-review paper: copy a line, set type:"review", venue:"Under review".  */
+/* Publications load live from OpenAlex for the ORCID below; new papers appear once OpenAlex indexes them.
+   FALLBACK is shown if OpenAlex can't be reached and holds papers under review (copy a line, set type:"review"). */
 
 const OPENALEX_AUTHOR = "orcid:0009-0006-5845-5210";
 const OPENALEX_MAILTO = "sheakhalif26@gmail.com";
@@ -91,36 +88,35 @@ async function fetchLive(){
   const pubs = [...byKey.values()];
   const stats = {works: pubs.filter(p => p.type!=="review").length, citations:a.cited_by_count, h:a.summary_stats && a.summary_stats.h_index, i10:a.summary_stats && a.summary_stats.i10_index, byYear:(a.counts_by_year||[]).map(c => ({year:c.year, cites:c.cited_by_count, works:c.works_count}))};
   const data = {pubs, stats, at: Date.now()};
-  try{ localStorage.setItem("st-pubs", JSON.stringify(data)); }catch(e){}
+  try{ localStorage.setItem("as-pubs", JSON.stringify(data)); }catch(e){}
   return data;
 }
 
 /* Returns cached/fallback data immediately via onData, then live data when it arrives. */
 function loadPublications(onData, refreshMinutes=5){
   let cached = null;
-  try{ cached = JSON.parse(localStorage.getItem("st-pubs")||"null"); }catch(e){}
+  try{ cached = JSON.parse(localStorage.getItem("as-pubs")||"null"); }catch(e){}
   onData(cached || {pubs: FALLBACK.map(f => ({...f, cites:null})), stats: FALLBACK_STATS, at:null}, cached ? "cached" : "fallback");
   fetchLive().then(d => onData(d, "live")).catch(() => {
-    document.querySelectorAll("#sync").forEach(el => el.textContent = cached ? "Showing figures last synced " + new Date(cached.at).toLocaleDateString() : "Showing saved publication list");
+    document.querySelectorAll("#sync").forEach(el => el.textContent = cached ? "OpenAlex unreachable. Showing figures last synced " + new Date(cached.at).toLocaleDateString() + "." : "OpenAlex unreachable. Showing the saved publication list.");
+    document.querySelectorAll("[data-state]").forEach(el => el.dataset.state = "offline");
   });
-  // keep the numbers live while the page is open
   if(refreshMinutes) setInterval(() => { if(!document.hidden) fetchLive().then(d => onData(d, "live")).catch(() => {}); }, refreshMinutes*60000);
 }
 
 function authorsHtml(list, max=12){
   const shown = list.length > max ? list.slice(0,max) : list;
   let s = shown.map(n => ME_RE.test(n) ? `<b>${esc(n)}</b>` : esc(n)).join(", ");
-  if(list.length > max){ s += ", et al."; if(!shown.some(n => ME_RE.test(n))) s += " (incl. <b>M. S. Tahosin</b>)"; }
+  if(list.length > max){ s += ", et al."; if(!shown.some(n => ME_RE.test(n))) s += " (incl. <b>M. A. Sheakh</b>)"; }
   return s;
 }
-const LABEL = {journal:"Journal", conference:"Conference", chapter:"Book chapter", review:"Under review", preprint:"Preprint"};
+const LABEL = {journal:"Journal", conference:"Conference", chapter:"Book Chapter", review:"Under Review", preprint:"Preprint"};
 function syncLabel(mode, at){
-  if(mode==="live") return "● Live from OpenAlex · updated " + new Date(at).toLocaleString(undefined,{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"});
-  if(mode==="cached") return "Last synced from OpenAlex " + new Date(at).toLocaleDateString() + " · refreshing…";
-  return "Connecting to OpenAlex…";
+  if(mode==="live") return "Updated " + new Date(at).toLocaleString(undefined,{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"});
+  if(mode==="cached") return "Last synced " + new Date(at).toLocaleDateString() + ", refreshing now";
+  return "Connecting to OpenAlex";
 }
 
-/* ---------- citation export ---------- */
 function splitName(n){
   const parts = n.replace(/\s+/g," ").trim().split(" ");
   const last = parts.pop() || "";
